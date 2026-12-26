@@ -124,16 +124,20 @@ cd InspectHub
 
 #### 2. 安装依赖
 
-**后端：**
+以下后端和前端两组命令均需从仓库根目录（`InspectHub/`）执行；如在同一终端顺序执行，每组命令结束后会通过 `cd ..` 返回仓库根目录：
+
+**后端（从仓库根目录执行）：**
 ```bash
 cd server
 npm install
+cd ..
 ```
 
-**前端：**
+**前端（从仓库根目录执行）：**
 ```bash
 cd client
 npm install
+cd ..
 ```
 
 #### 3. 配置数据库
@@ -146,14 +150,16 @@ export DB_NAME=inspecthub_db DB_USER=root DB_PASS=your_password
 
 #### 4. 启动服务
 
-**后端（开发模式）：**
+请分别打开两个终端，各自从仓库根目录（`InspectHub/`）进入 `server/` 和 `client/` 后执行对应命令：
+
+**终端 1 — 后端（开发模式，从仓库根目录执行）：**
 ```bash
 cd server
 npm run dev
 # 服务运行在 http://localhost:3000
 ```
 
-**前端（开发模式）：**
+**终端 2 — 前端（开发模式，从仓库根目录执行）：**
 ```bash
 cd client
 npm run dev
