@@ -5,6 +5,7 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
+    "test": "node --test",
     "dev": "nodemon app.js"
   },
   "dependencies": {
@@ -20,7 +21,7 @@
     "multer": "^2.0.1",
     "mysql2": "^3.6.0",
     "sequelize": "^6.35.0",
-    "unzipper": "^0.12.3"
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "nodemon": "^3.0.0"
