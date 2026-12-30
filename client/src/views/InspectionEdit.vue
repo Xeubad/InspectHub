@@ -164,7 +164,7 @@
                           class="image-thumb"
                           @click="handlePreviewImage(imgPath)"
                         >
-                          <img :src="getImageUrl(imgPath)" alt="截图" />
+                          <InspectionImage :path="imgPath" alt="截图" />
                           <div v-if="!isCompleted" class="thumb-actions">
                             <el-button 
                               size="small" 
@@ -251,7 +251,7 @@
       :close-on-click-modal="true"
     >
       <div class="preview-container">
-        <img :src="previewImageUrl" alt="预览图片" class="preview-image" />
+        <InspectionImage v-if="previewVisible" :path="previewImagePath" alt="预览图片" class="preview-image" />
       </div>
     </el-dialog>
   </div>
@@ -266,6 +266,7 @@ import { getUsers } from '../api/auth'
 import { getTemplates } from '../api/template'
 import { getInspection, createInspection, updateInspection } from '../api/inspection'
 import { uploadImage } from '../api/upload'
+import InspectionImage from '../components/InspectionImage.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const route = useRoute()
@@ -279,7 +280,7 @@ const users = ref([])
 const uploadRefs = ref([])
 const activeUploadIndex = ref(null)
 const activeFocusItem = ref(null) // 记录当前聚焦的检查项索引
-const previewImageUrl = ref('') // 预览图片URL
+const previewImagePath = ref('')
 const previewVisible = ref(false) // 预览对话框显示状态
 const isFromCopy = ref(false) // 是否锁定为复制模式
 const activeDeviceIndex = ref(null) // 记录当前选中的设备索引
@@ -310,16 +311,9 @@ const rules = {
   inspectorId: [{ required: true, message: '请选择巡检人', trigger: 'change' }]
 }
 
-const getImageUrl = (path) => {
-  if (!path) return ''
-  // 上传目录已加鉴权，<img> 无法携带请求头，通过 query 传递 token
-  const token = localStorage.getItem('token')
-  return `/api/${path}?token=${encodeURIComponent(token || '')}`
-}
-
 // 预览图片
 const handlePreviewImage = (imgPath) => {
-  previewImageUrl.value = getImageUrl(imgPath)
+  previewImagePath.value = imgPath
   previewVisible.value = true
 }
 

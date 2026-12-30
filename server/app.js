@@ -1,9 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const path = require('path');
 const { sequelize, User } = require('./models');
-const { jwtSecret } = require('./config');
+const { getImage } = require('./controllers/uploadController');
 const { auth } = require('./middleware/auth');
 
 const authRoutes = require('./routes/auth');
@@ -23,8 +22,8 @@ app.use(express.urlencoded({ extended: true }));
 // 健康检查（供 Docker / 负载均衡探活）
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
-// 巡检图片需要登录后访问（auth 中间件兼容 ?token= 查询参数）
-app.use('/api/uploads', auth, express.static(path.join(__dirname, 'uploads')));
+// 仅通过 Authorization 头访问通过内容检查的图片。
+app.get('/api/uploads/*', auth, getImage);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/templates', templateRoutes);
@@ -106,4 +105,5 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (require.main === module) startServer();
+module.exports = app;

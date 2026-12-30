@@ -1,26 +1,14 @@
 const { Inspection, InspectionItem, Template, TemplateItem, User, sequelize } = require('../models');
 const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, ImageRun, WidthType, AlignmentType, BorderStyle, VerticalAlign } = require('docx');
 const fs = require('fs');
-const path = require('path');
 const sizeOf = require('image-size');
-const { parseImagePaths, removeOrphanImages } = require('../utils/images');
+const { InvalidImagePathError, normalizeImagePath, parseImagePaths, removeOrphanImages } = require('../utils/images');
+const { resolveUploadFile } = require('../utils/uploadPaths');
 
-// 规范化 imagePath：统一转换为 JSON 数组字符串或 null
-function normalizeImagePath(imagePath) {
-  if (!imagePath) return null;
-  if (Array.isArray(imagePath)) {
-    return imagePath.length > 0 ? JSON.stringify(imagePath) : null;
-  }
-  if (typeof imagePath === 'string') {
-    try {
-      const parsed = JSON.parse(imagePath);
-      if (Array.isArray(parsed)) return parsed.length > 0 ? JSON.stringify(parsed) : null;
-      return JSON.stringify([parsed]);
-    } catch {
-      return JSON.stringify([imagePath]);
-    }
-  }
-  return null;
+function normalizeItemImages(items) {
+  if (items == null) return items;
+  if (!Array.isArray(items)) throw new InvalidImagePathError();
+  return items.map(item => ({ ...item, imagePath: normalizeImagePath(item?.imagePath) }));
 }
 
 exports.getInspections = async (req, res) => {
@@ -73,6 +61,10 @@ exports.copyInspection = async (req, res) => {
 
     if (!original) {
       return res.status(404).json({ message: '原记录不存在' });
+    }
+
+    if (req.user.role !== 'admin' && original.createdBy !== req.user.id) {
+      return res.status(403).json({ message: '无权复制此记录' });
     }
 
     // 创建新记录
@@ -130,7 +122,7 @@ exports.copyInspection = async (req, res) => {
         // 如果旧数据中存在该项，则保留其结果和图片
         if (oldItem) {
           result = oldItem.result;
-          newImagePath = oldItem.imagePath;
+          newImagePath = normalizeImagePath(parseImagePaths(oldItem.imagePath));
         }
 
         return {
@@ -154,7 +146,7 @@ exports.copyInspection = async (req, res) => {
           inspectionId: newInspection.id,
           name: item.name,
           result: item.result,
-          imagePath: item.imagePath,
+          imagePath: normalizeImagePath(parseImagePaths(item.imagePath)),
           sortOrder: index,
           isCustom: item.isCustom,
           isGroup: item.isGroup,
@@ -207,7 +199,8 @@ exports.getInspection = async (req, res) => {
 
 exports.createInspection = async (req, res) => {
   try {
-    const { templateId, title, items, status, inspectionTime, inspectorId } = req.body;
+    const { templateId, title, status, inspectionTime, inspectorId } = req.body;
+    const items = normalizeItemImages(req.body.items);
 
     if (!title) {
       return res.status(400).json({ message: '巡检标题不能为空' });
@@ -228,7 +221,7 @@ exports.createInspection = async (req, res) => {
         inspectionId: inspection.id,
         name: item.name,
         result: item.result || '',
-        imagePath: normalizeImagePath(item.imagePath),
+        imagePath: item.imagePath,
         sortOrder: index,
         isCustom: item.isCustom || false,
         isGroup: item.isGroup || false,
@@ -246,6 +239,7 @@ exports.createInspection = async (req, res) => {
 
     res.status(201).json(result);
   } catch (error) {
+    if (error instanceof InvalidImagePathError) return res.status(400).json({ message: error.message });
     console.error('Create inspection error:', error);
     res.status(500).json({ message: '创建巡检记录失败' });
   }
@@ -253,7 +247,7 @@ exports.createInspection = async (req, res) => {
 
 exports.updateInspection = async (req, res) => {
   try {
-    const { title, status, items, inspectionTime, inspectorId } = req.body;
+    const { title, status, inspectionTime, inspectorId } = req.body;
     const inspection = await Inspection.findByPk(req.params.id);
 
     if (!inspection) {
@@ -264,6 +258,7 @@ exports.updateInspection = async (req, res) => {
       return res.status(403).json({ message: '无权修改此记录' });
     }
 
+    const items = normalizeItemImages(req.body.items);
     // 记录替换前的图片，事务提交后统一清理孤儿文件
     let oldImagePaths = [];
     if (items) {
@@ -290,7 +285,7 @@ exports.updateInspection = async (req, res) => {
             inspectionId: inspection.id,
             name: item.name,
             result: item.result || '',
-            imagePath: normalizeImagePath(item.imagePath),
+            imagePath: item.imagePath,
             sortOrder: index,
             isCustom: item.isCustom || false,
             isGroup: item.isGroup || false,
@@ -305,7 +300,7 @@ exports.updateInspection = async (req, res) => {
     });
 
     if (items && oldImagePaths.length > 0) {
-      const newImageSet = new Set(items.flatMap(i => parseImagePaths(normalizeImagePath(i.imagePath))));
+      const newImageSet = new Set(items.flatMap(i => parseImagePaths(i.imagePath)));
       const removed = oldImagePaths.filter(p => !newImageSet.has(p));
       if (removed.length > 0) await removeOrphanImages(removed);
     }
@@ -316,6 +311,7 @@ exports.updateInspection = async (req, res) => {
 
     res.json(result);
   } catch (error) {
+    if (error instanceof InvalidImagePathError) return res.status(400).json({ message: error.message });
     console.error('Update inspection error:', error);
     res.status(500).json({ message: '更新巡检记录失败' });
   }
@@ -454,10 +450,9 @@ exports.exportInspection = async (req, res) => {
         if (imagePaths.length > 0) {
           // 遍历所有图片，依次插入
           for (const imgPath of imagePaths) {
-            const cleanPath = imgPath.replace(/\\/g, '/');
-            const imagePath = path.join(__dirname, '..', cleanPath);
+            const imagePath = resolveUploadFile(imgPath);
 
-            if (fs.existsSync(imagePath)) {
+            if (imagePath) {
               try {
                 const imageBuffer = fs.readFileSync(imagePath);
                 const dimensions = sizeOf(imageBuffer);
